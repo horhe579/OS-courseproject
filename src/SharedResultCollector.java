@@ -2,17 +2,19 @@ import java.util.concurrent.atomic.AtomicLong;
 
 public class SharedResultCollector {
 
-    private final AtomicLong total = new AtomicLong(0);
+    private static final int INITIAL_AMOUNT = 0;
 
-    public void add(long value) {
-        total.addAndGet(value);
+    private final AtomicLong earningsLog = new AtomicLong(INITIAL_AMOUNT);
+
+    public void add(long amount) {
+        earningsLog.addAndGet(amount);
     }
 
-    public long getTotal() {
-        return total.get();
+    public long getEarningsLog() {
+        return earningsLog.get();
     }
 
-    public void reset() {
-        total.set(0);
+    public void newEarningsLogPage() {
+        earningsLog.set(0);
     }
 }

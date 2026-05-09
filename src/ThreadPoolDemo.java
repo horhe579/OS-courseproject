@@ -7,24 +7,26 @@ public class ThreadPoolDemo {
     // Pool size = number of logical CPU cores - mirrors what OS scheduler can actually parallelize
     private static final int POOL_SIZE = Runtime.getRuntime().availableProcessors();
 
-    public static long run(int numTasks, int totalWork, SharedResultCollector collector) throws InterruptedException {
-        collector.reset();
+    public static long run(int workerCount, int totalWork, SharedResultCollector deliveryHq) throws InterruptedException {
+        deliveryHq.newEarningsLogPage();
 
-        int chunkSize = totalWork / numTasks;
+        int chunkSize = totalWork / workerCount;
         ExecutorService pool = Executors.newFixedThreadPool(POOL_SIZE);
 
         long startTime = System.nanoTime();
 
-        for (int i = 0; i < numTasks; i++) {
-            int start = i * chunkSize + 1;
-            int end = (i == numTasks - 1) ? totalWork : start + chunkSize - 1;
-            pool.submit(new Task(start, end, collector));
+        for (int i = 0; i < workerCount; i++) {
+            int startHouseNumber = i * chunkSize;
+            int endHouseNumber = (i == workerCount - 1) ? totalWork : startHouseNumber + chunkSize;
+            pool.submit(new DeliveryGuy(startHouseNumber, endHouseNumber, deliveryHq));
         }
 
         pool.shutdown();
         pool.awaitTermination(60, TimeUnit.SECONDS);
 
-        return (System.nanoTime() - startTime) / 1_000_000;
+        // return time taken in µs
+
+        return (System.nanoTime() - startTime) / 1_000;
     }
 
     public static int getPoolSize() {

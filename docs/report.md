@@ -58,23 +58,23 @@ Benchmark.java (main)
     |
     +-- IndividualThreadsDemo.run(numTasks, totalWork, collector)
     |       |
-    |       +-- new Thread(Task) x numTasks  -->  Thread.start() / Thread.join()
+    |       +-- new Thread(DeliveryGuy) x numTasks  -->  Thread.start() / Thread.join()
     |
     +-- ThreadPoolDemo.run(numTasks, totalWork, collector)
             |
             +-- ExecutorService (fixed pool, size = CPU cores)
                     |
-                    +-- pool.submit(Task) x numTasks  -->  pool.shutdown() / awaitTermination()
+                    +-- pool.submit(DeliveryGuy) x numTasks  -->  pool.shutdown() / awaitTermination()
 
 Shared:
-    Task (Runnable) --> SharedResultCollector (AtomicLong)
+    DeliveryGuy (Runnable) --> SharedResultCollector (AtomicLong)
 ```
 
 **Класове:**
 
 | Клас | Роля |
 |------|------|
-| `Task` | Единица работа - изчислява sqrt*log сума за диапазон |
+| `DeliveryGuy` | Единица работа - изчислява sqrt*log сума за диапазон |
 | `SharedResultCollector` | Thread-safe агрегация на резултатите (AtomicLong) |
 | `IndividualThreadsDemo` | Подход 1: нова нишка за всяка задача |
 | `ThreadPoolDemo` | Подход 2: фиксиран пул от нишки |
@@ -84,7 +84,7 @@ Shared:
 
 ## 4. Софтуерна част
 
-### Task.java
+### DeliveryGuy.java
 
 Изпълнява `Runnable`. Получава диапазон `[start, end]` и `SharedResultCollector`. В `run()` изчислява:
 
@@ -131,32 +131,37 @@ ExecutorService pool = Executors.newFixedThreadPool(POOL_SIZE);
 
 ### Benchmark резултати
 
-Среда: macOS, 14 логически ядра, Java 17
+Среда: macOS 15 (Sequoia), Apple M3 Max, 14 логически ядра, Java 17
 Задача: изчисляване на `sqrt(i) * log(i+1)` за 10,000,000 числа, разделени на N задачи
+Измерване: 2 warmup + 6 измерени изпълнения, взета средна стойност. Времето е в микросекунди (µs).
 
 ```
 === Java Thread Pool vs Individual Threads Benchmark ===
 Total work units : 10000000
 CPU cores        : 14
 Pool size        : 14 threads (fixed)
-Warmup / Measured: 2 / 5
+Warmup / Measured: 2 / 6
 
-Tasks        | Individual (ms)      | ThreadPool (ms)      | Speedup    | Memory (MB)
+Tasks        | Individual (µs)      | ThreadPool (µs)      | Speedup    | JVM heap post-run (MB)
 -------------------------------------------------------------------------------------
-10           | 6                    | 6                    | 1.00x      | 25
-50           | 8                    | 9                    | 0.89x      | 217
-100          | 6                    | 5                    | 1.20x      | 185
-200          | 9                    | 5                    | 1.80x      | 128
-500          | 17                   | 5                    | 3.40x      | 323
+1            | 51258                | 51139                | 1.00x      | 4
+10           | 7826                 | 9073                 | 0.86x      | 35
+50           | 6594                 | 6358                 | 1.04x      | 208
+100          | 6731                 | 5896                 | 1.14x      | 104
+200          | 9201                 | 5913                 | 1.56x      | 248
+500          | 18171                | 6036                 | 3.01x      | 97
 ```
+
+Резултатите варират между отделните изпълнения (OS scheduler, JVM GC, thermal throttling). Пример за вариация при 500 задачи: speedup между 2.77x и 3.01x.
 
 ### Анализ на резултатите
 
 | Наблюдение | Обяснение |
 |------------|-----------|
-| При 10 задачи - без разлика | 10 < 14 ядра, и двата подхода работят напълно паралелно |
-| При 200+ задачи - pool печели | Индивидуалните нишки превишават ядрата, OS overhead нараства |
-| При 500 задачи - 3.4x разлика | Individual създава 500 нишки, pool преизползва 14 |
+| При 1 задача - ~51ms и двата | Един thread върши всичко сам - нулев паралелизъм |
+| При 10 задачи - individual по-бърз (0.86x) | 10 < 14 ядра, pool overhead (BlockingQueue dispatch) > thread creation cost за само 10 нишки |
+| При 50-100 задачи - pool започва да печели | Crossover точка - pool overhead се амортизира |
+| При 500 задачи - pool ~3x по-бърз | Individual създава 500 нишки (500 OS syscalls), pool преизползва 14 |
 
 ### Компилация и изпълнение
 
@@ -178,8 +183,10 @@ java -cp out/ Benchmark
 
 ### Проблеми
 
-- При малък брой задачи резултатите са под 10ms - трудно разграничими
+- При малък брой задачи (10) pool е по-бавен - overhead на `BlockingQueue` превишава cost на thread creation
+- Резултатите варират между изпълнения поради OS scheduler, JVM JIT warmup и thermal throttling
 - CPU-bound задача не показва пълния потенциал на thread pool (I/O-bound би дало по-голяма разлика)
+- JVM heap метриката отразява общото heap след двата теста - не може да атрибутира памет към конкретния подход
 
 ### Възможни подобрения
 
